@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NFC Tag Scanner</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: linear-gradient(to bottom,#071027,#0b1220);
+    color: #e6eef8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+  }
+  h1 { color: #06b6d4; }
+  button { padding: 12px 20px; margin:10px; font-size:16px; border:none; border-radius:8px; background: linear-gradient(90deg,#06b6d4,#7c3aed); color:#021025; font-weight:bold; cursor:pointer; }
+  #status { margin-top: 20px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<h1>NFC Tag Scanner</h1>
+<p>Tap NFC tag near your phone</p>
+<button id="startBtn">Start Scanning</button>
+<div id="status">Status: waiting...</div>
+
+<script>
+const serverUrl = "http://10.194.149.235/api/scan"; // CHANGE THIS
+
+const statusEl = document.getElementById("status");
+const startBtn = document.getElementById("startBtn");
+
+async function sendScan(tagUid, lat, lon){
+  try{
+    const payload = {
+      tag_uid: tagUid,
+      device: "mobile-web",
+      source: "web",
+      lat: lat,
+      lon: lon
+    };
+    const res = await fetch(serverUrl, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json();
+    console.log(json);
+    statusEl.innerText = `Tag ${tagUid} sent!`;
+  }catch(e){
+    console.error(e);
+    statusEl.innerText = `Error sending tag: ${e.message}`;
+  }
+}
+
+startBtn.addEventListener("click", async ()=>{
+  if (!("NDEFReader" in window)) {
+    alert("Web NFC is not supported on this device/browser!");
+    return;
+  }
+
+  try{
+    const ndef = new NDEFReader();
+    await ndef.scan();
+    statusEl.innerText = "NFC Scan started. Tap a tag.";
+
+    ndef.onreading = async event=>{
+      const tag = event.serialNumber;
+      statusEl.innerText = `Tag read: ${tag}\nGetting location...`;
+
+      // get geolocation
+      if ("geolocation" in navigator){
+        navigator.geolocation.getCurrentPosition(
+          pos => sendScan(tag, pos.coords.latitude, pos.coords.longitude),
+          err => {
+            console.warn(err);
+            sendScan(tag, null, null);
+          },
+          { enableHighAccuracy:true, timeout:10000 }
+        );
+      } else {
+        sendScan(tag, null, null);
+      }
+    };
+  }catch(e){
+    console.error(e);
+    statusEl.innerText = "Error starting scan: " + e;
+  }
+});
+</script>
+
+</body>
+</html>
